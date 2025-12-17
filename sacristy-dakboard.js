@@ -1,6 +1,14 @@
 /**
  * Cloudflare Worker: MSP → DAKboard
  * Baseline: Golden Master – Homilist Enabled (Final) + Confessor + Dynamic Roles
+ *
+ * Service label after the em dash:
+ *   - If service name exists:
+ *       Service Name (Description/Location)   // only if description non-empty
+ *   - If service name is empty:
+ *       fall back to Description/Location     // restores prior behavior for Daily Mass, etc.
+ *   - If both empty:
+ *       nothing after the em dash (and omit the em dash)
  */
 
 const MSP_BASE = "https://api.ministryschedulerpro.com/2";
@@ -106,8 +114,21 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
   const events = [];
 
   for (const m of sorted) {
-    const desc = String(m.description || "").trim() || String(m.name || "Mass");
-    const titleLine = formatTitleLine(m.dateTime, desc);
+    // Pull “service name” + “description/location” from multiple possible fields
+    const serviceName =
+      cleanText(m?.name) ||
+      cleanText(m?.serviceName) ||
+      cleanText(m?.service?.name);
+
+    const serviceDesc =
+      cleanText(m?.description) ||
+      cleanText(m?.serviceDescription) ||
+      cleanText(m?.service?.description);
+
+    // ✅ Restored fallback behavior when service name is empty
+    const serviceLabel = formatServiceLabel(serviceName, serviceDesc);
+
+    const titleLine = formatTitleLine(m.dateTime, serviceLabel);
 
     const assignedByBaseRole = new Map();
 
@@ -120,8 +141,7 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
         const name = volunteerNameById.get(String(s.volunteerId || ""));
         if (!name) continue;
 
-        if (!assignedByBaseRole.has(baseLabel))
-          assignedByBaseRole.set(baseLabel, []);
+        if (!assignedByBaseRole.has(baseLabel)) assignedByBaseRole.set(baseLabel, []);
         assignedByBaseRole.get(baseLabel).push(name);
       }
     }
@@ -270,6 +290,23 @@ function renderInnerHtml(events, baseRoles) {
 // -------------------------
 // Helpers
 // -------------------------
+function cleanText(s) {
+  return (s ?? "").toString().replace(/\s+/g, " ").trim();
+}
+
+// ✅ Updated per your request:
+// - If name exists: "Name (Desc)" when desc exists, else "Name"
+// - If name missing: fall back to "Desc" (restores old behavior)
+// - If both missing: ""
+function formatServiceLabel(serviceName, description) {
+  const name = cleanText(serviceName);
+  const desc = cleanText(description);
+
+  if (name) return desc ? `${name} (${desc})` : name;
+  if (desc) return desc;        // fallback restores labels for records with blank name
+  return "";
+}
+
 function stripDaySuffix(label) {
   const s = String(label || "").trim();
   if (!s) return s;
@@ -311,6 +348,7 @@ function formatVolunteerName(v) {
   return [v?.title, v?.firstName, v?.lastName].filter(Boolean).join(" ").trim();
 }
 
+// If desc is empty, omit the em dash entirely.
 function formatTitleLine(dt, desc) {
   const [ymd, hms] = dt.split(" ");
   const [Y,M,D] = ymd.split("-").map(Number);
@@ -323,7 +361,10 @@ function formatTitleLine(dt, desc) {
   const ampm = H >= 12 ? "PM" : "AM";
   const h12 = H % 12 || 12;
 
-  return `${wd}, ${D} ${months[M-1]}. ${h12}:${pad(Min)} ${ampm} — ${desc}`;
+  const left = `${wd}, ${D} ${months[M-1]}. ${h12}:${pad(Min)} ${ampm}`;
+  const right = String(desc || "").trim();
+
+  return right ? `${left} — ${right}` : left;
 }
 
 function pad(n) { return String(n).padStart(2,"0"); }
