@@ -1,18 +1,16 @@
 /**
  * Cloudflare Worker: MSP → DAKboard
  * Baseline: Golden Master – Homilist Enabled (Final) + Confessor + Dynamic Roles
- *
- * Service label after the em dash:
- *   - If service name exists:
- *       Service Name (Description/Location)   // only if description non-empty
- *   - If service name is empty:
- *       fall back to Description/Location     // restores prior behavior for Daily Mass, etc.
- *   - If both empty:
- *       nothing after the em dash (and omit the em dash)
  */
 
 const MSP_BASE = "https://api.ministryschedulerpro.com/2";
 
+/**
+ * FINAL ROLE ORDER
+ * - Standard ministries first
+ * - Open/Close, Open, Close ALWAYS LAST (in that order)
+ * - Empty roles are suppressed at render time
+ */
 const BASE_ROLE_ORDER = [
   "Celebrant",
   "Deacon",
@@ -22,7 +20,10 @@ const BASE_ROLE_ORDER = [
   "EMHC",
   "Server(s)",
   "Sacristan",
+
   "Open/Close",
+  "Open",
+  "Close",
 ];
 
 export default {
@@ -114,7 +115,6 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
   const events = [];
 
   for (const m of sorted) {
-    // Pull “service name” + “description/location” from multiple possible fields
     const serviceName =
       cleanText(m?.name) ||
       cleanText(m?.serviceName) ||
@@ -125,9 +125,7 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
       cleanText(m?.serviceDescription) ||
       cleanText(m?.service?.description);
 
-    // ✅ Restored fallback behavior when service name is empty
     const serviceLabel = formatServiceLabel(serviceName, serviceDesc);
-
     const titleLine = formatTitleLine(m.dateTime, serviceLabel);
 
     const assignedByBaseRole = new Map();
@@ -141,7 +139,9 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
         const name = volunteerNameById.get(String(s.volunteerId || ""));
         if (!name) continue;
 
-        if (!assignedByBaseRole.has(baseLabel)) assignedByBaseRole.set(baseLabel, []);
+        if (!assignedByBaseRole.has(baseLabel)) {
+          assignedByBaseRole.set(baseLabel, []);
+        }
         assignedByBaseRole.get(baseLabel).push(name);
       }
     }
@@ -157,7 +157,7 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
 }
 
 // -------------------------
-// Dynamic role list building
+// Dynamic role list
 // -------------------------
 function collectAllRoleLabels(events) {
   const set = new Set();
@@ -189,7 +189,6 @@ function renderWebsiteHtml(events, baseRoles) {
 <style>
 html, body { margin: 0; padding: 0; background: transparent; }
 .wrap { font-family: Arial, Helvetica, sans-serif; color: #fff; padding: 18px 22px; }
-
 .event { margin-bottom: 44px; }
 
 .title {
@@ -210,29 +209,17 @@ html, body { margin: 0; padding: 0; background: transparent; }
   margin: 4px 0;
 }
 
-.role {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.names {
-  min-width: 0;
-  white-space: pre-line;
-}
+.role { font-weight: 700; white-space: nowrap; }
+.names { white-space: pre-line; }
 
 .hlwrap {
   grid-column: 1 / -1;
-  justify-self: start;
-  align-self: start;
-
   display: inline-grid;
   grid-template-columns: max-content 1fr;
   column-gap: 12px;
-
   background: #fff3b0;
   color: #000;
   border-radius: 8px;
-
   padding: 2px 10px;
   margin-left: -10px;
 }
@@ -246,10 +233,6 @@ ${renderInnerHtml(events, baseRoles)}
 </html>`;
 }
 
-function renderNamesStacked(names) {
-  return names.map(n => escapeHtml(n)).join("<br>");
-}
-
 function renderInnerHtml(events, baseRoles) {
   let out = "";
 
@@ -261,24 +244,12 @@ function renderInnerHtml(events, baseRoles) {
       const names = ev.assignedByBaseRole.get(r.label);
       if (!names || !names.length) continue;
 
+      const namesHtml = names.map(n => escapeHtml(n)).join("<br>");
       const isHomilist = r.label === "Homilist";
-      const namesHtml = renderNamesStacked(names);
 
-      if (isHomilist) {
-        out += `
-          <div class="line">
-            <span class="hlwrap">
-              <span class="role">${escapeHtml(r.label)}:</span>
-              <span class="names">${namesHtml}</span>
-            </span>
-          </div>`;
-      } else {
-        out += `
-          <div class="line">
-            <span class="role">${escapeHtml(r.label)}:</span>
-            <span class="names">${namesHtml}</span>
-          </div>`;
-      }
+      out += isHomilist
+        ? `<div class="line"><span class="hlwrap"><span class="role">${r.label}:</span><span class="names">${namesHtml}</span></span></div>`
+        : `<div class="line"><span class="role">${r.label}:</span><span class="names">${namesHtml}</span></div>`;
     }
 
     out += `</div>`;
@@ -294,53 +265,37 @@ function cleanText(s) {
   return (s ?? "").toString().replace(/\s+/g, " ").trim();
 }
 
-// ✅ Updated per your request:
-// - If name exists: "Name (Desc)" when desc exists, else "Name"
-// - If name missing: fall back to "Desc" (restores old behavior)
-// - If both missing: ""
-function formatServiceLabel(serviceName, description) {
-  const name = cleanText(serviceName);
-  const desc = cleanText(description);
-
+function formatServiceLabel(name, desc) {
+  name = cleanText(name);
+  desc = cleanText(desc);
   if (name) return desc ? `${name} (${desc})` : name;
-  if (desc) return desc;        // fallback restores labels for records with blank name
-  return "";
-}
-
-function stripDaySuffix(label) {
-  const s = String(label || "").trim();
-  if (!s) return s;
-
-  const m = s.match(/^(.*?)(?:\s*[-–]\s*)(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s*$/i);
-  return m ? m[1].trim() : s;
+  return desc || "";
 }
 
 function normalizeRoleLabel(label) {
   if (!label) return null;
+  const l = label.toLowerCase();
 
-  const cleaned = stripDaySuffix(label);
-  const l = cleaned.toLowerCase();
-
-  // ✅ EMHC normalization (aggressive)
   if (
     l === "emhc" ||
     l.includes("extraordinary minister") ||
-    l.includes("eucharistic minister") ||
-    l.includes("holy communion")
+    l.includes("eucharistic minister")
   ) return "EMHC";
 
-  // ✅ Server normalization (aggressive)
-  if (
-    l.includes("altar server") ||
-    l.startsWith("server")
-  ) return "Server(s)";
-
+  if (l.includes("altar server") || l.startsWith("server")) return "Server(s)";
   if (l.startsWith("sacristan")) return "Sacristan";
   if (l.startsWith("confessor")) return "Confessor";
-  if (l.startsWith("open/close") || l.startsWith("open / close") || l.startsWith("open and close"))
-    return "Open/Close";
 
-  return cleaned;
+  if (
+    l.startsWith("open/close") ||
+    l.startsWith("open / close") ||
+    l.startsWith("open and close")
+  ) return "Open/Close";
+
+  if (l === "open" || l.startsWith("open ")) return "Open";
+  if (l === "close" || l.startsWith("close ")) return "Close";
+
+  return label.trim();
 }
 
 function formatVolunteerName(v) {
@@ -348,7 +303,6 @@ function formatVolunteerName(v) {
   return [v?.title, v?.firstName, v?.lastName].filter(Boolean).join(" ").trim();
 }
 
-// If desc is empty, omit the em dash entirely.
 function formatTitleLine(dt, desc) {
   const [ymd, hms] = dt.split(" ");
   const [Y,M,D] = ymd.split("-").map(Number);
@@ -361,13 +315,9 @@ function formatTitleLine(dt, desc) {
   const ampm = H >= 12 ? "PM" : "AM";
   const h12 = H % 12 || 12;
 
-  const left = `${wd}, ${D} ${months[M-1]}. ${h12}:${pad(Min)} ${ampm}`;
-  const right = String(desc || "").trim();
-
-  return right ? `${left} — ${right}` : left;
+  const left = `${wd}, ${D} ${months[M-1]}. ${h12}:${String(Min).padStart(2,"0")} ${ampm}`;
+  return desc ? `${left} — ${desc}` : left;
 }
-
-function pad(n) { return String(n).padStart(2,"0"); }
 
 function escapeHtml(s) {
   return String(s)
