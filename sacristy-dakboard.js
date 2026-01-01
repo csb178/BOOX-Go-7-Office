@@ -18,9 +18,9 @@ const BASE_ROLE_ORDER = [
   "Confessor",
   "Lector",
   "EMHC",
-  "Server(s)",
+  "Server",
   "Sacristan",
-
+  "Funeral Home",
   "Open/Close",
   "Open",
   "Close",
@@ -282,7 +282,7 @@ function normalizeRoleLabel(label) {
     l.includes("eucharistic minister")
   ) return "EMHC";
 
-  if (l.includes("altar server") || l.startsWith("server")) return "Server(s)";
+  if (l.includes("altar server") || l.startsWith("server")) return "Server";
   if (l.startsWith("sacristan")) return "Sacristan";
   if (l.startsWith("confessor")) return "Confessor";
 
