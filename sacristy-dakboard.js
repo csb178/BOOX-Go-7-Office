@@ -1,18 +1,8 @@
-/**
- * Cloudflare Worker: MSP → DAKboard
- * Baseline: Golden Master – Homilist Enabled (Final) + Confessor + Dynamic Roles
- */
-
 const MSP_BASE = "https://api.ministryschedulerpro.com/2";
 
-/**
- * FINAL ROLE ORDER
- * - Standard ministries first
- * - Open/Close, Open, Close ALWAYS LAST (in that order)
- * - Empty roles are suppressed at render time
- */
 const BASE_ROLE_ORDER = [
   "Celebrant",
+  "Driver", // ← Your requested addition
   "Deacon",
   "Homilist",
   "Confessor",
@@ -45,7 +35,7 @@ export default {
         env.MSP_API_KEY,
         "masses",
         buildMassesWhere(days),
-        ["id","dateTime","dateTimeSeconds","name","description","positions"],
+        ["id", "dateTime", "dateTimeSeconds", "name", "description", "positions"],
         500
       );
 
@@ -53,7 +43,7 @@ export default {
         env.MSP_API_KEY,
         "ministries",
         null,
-        ["id","name"],
+        ["id", "name"],
         2000
       );
 
@@ -61,7 +51,7 @@ export default {
         env.MSP_API_KEY,
         "volunteers",
         null,
-        ["id","firstName","lastName","title","isGroup","contactName"],
+        ["id", "firstName", "lastName", "title", "isGroup", "contactName"],
         5000
       );
 
@@ -107,11 +97,8 @@ export default {
   }
 };
 
-// -------------------------
-// Build events
-// -------------------------
 function buildEvents(masses, ministryNameById, volunteerNameById) {
-  const sorted = [...masses].sort((a,b) => a.dateTimeSeconds - b.dateTimeSeconds);
+  const sorted = [...masses].sort((a, b) => a.dateTimeSeconds - b.dateTimeSeconds);
   const events = [];
 
   for (const m of sorted) {
@@ -156,9 +143,6 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
   return events;
 }
 
-// -------------------------
-// Dynamic role list
-// -------------------------
 function collectAllRoleLabels(events) {
   const set = new Set();
   for (const ev of events) {
@@ -169,18 +153,13 @@ function collectAllRoleLabels(events) {
 
 function buildRoleList(baseRoles, allRoleLabels) {
   const baseSet = new Set(baseRoles.map(r => r.label));
-
   const extras = [...allRoleLabels]
     .filter(lbl => !baseSet.has(lbl))
-    .sort((a,b) => a.localeCompare(b))
+    .sort((a, b) => a.localeCompare(b))
     .map(label => ({ label }));
-
   return [...baseRoles, ...extras];
 }
 
-// -------------------------
-// Rendering
-// -------------------------
 function renderWebsiteHtml(events, baseRoles) {
   return `<!doctype html>
 <html>
@@ -305,40 +284,40 @@ function formatVolunteerName(v) {
 
 function formatTitleLine(dt, desc) {
   const [ymd, hms] = dt.split(" ");
-  const [Y,M,D] = ymd.split("-").map(Number);
-  const [H,Min] = hms.split(":").map(Number);
+  const [Y, M, D] = ymd.split("-").map(Number);
+  const [H, Min] = hms.split(":").map(Number);
 
-  const weekdays = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  const wd = weekdays[new Date(Date.UTC(Y, M-1, D)).getUTCDay()];
+  const wd = weekdays[new Date(Date.UTC(Y, M - 1, D)).getUTCDay()];
   const ampm = H >= 12 ? "PM" : "AM";
   const h12 = H % 12 || 12;
 
-  const left = `${wd}, ${D} ${months[M-1]}. ${h12}:${String(Min).padStart(2,"0")} ${ampm}`;
+  const left = `${wd}, ${D} ${months[M - 1]}. ${h12}:${String(Min).padStart(2, "0")} ${ampm}`;
   return desc ? `${left} — ${desc}` : left;
 }
 
 function escapeHtml(s) {
   return String(s)
-    .replaceAll("&","&amp;")
-    .replaceAll("<","&lt;")
-    .replaceAll(">","&gt;")
-    .replaceAll('"',"&quot;")
-    .replaceAll("'","&#39;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function buildMassesWhere(days) {
-  const now = Math.floor(Date.now()/1000);
-  return { dateTimeSeconds: { comparator: "isBetween", value: [now, now + days*86400] }};
+  const now = Math.floor(Date.now() / 1000);
+  return { dateTimeSeconds: { comparator: "isBetween", value: [now, now + days * 86400] } };
 }
 
 async function mspList(apiKey, collection, whereObj, fieldsArr, limit) {
   const resp = await fetch(`${MSP_BASE}/${collection}/list`, {
     method: "POST",
     headers: {
-      "Content-Type":"application/json",
-      "Authorization":`Bearer ${apiKey}`
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`
     },
     body: JSON.stringify({ limit, fields: fieldsArr, where: whereObj })
   });
@@ -351,17 +330,17 @@ async function safeMspList(...args) {
 }
 
 function textErr(status, msg) {
-  return new Response(msg, { status, headers: { "content-type":"text/plain" }});
+  return new Response(msg, { status, headers: { "content-type": "text/plain" } });
 }
 
-function clampInt(v,f,min,max) {
-  const n = parseInt(v,10);
-  return Number.isFinite(n) ? Math.min(max,Math.max(min,n)) : f;
+function clampInt(v, f, min, max) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : f;
 }
 
-function timingSafeEqual(a,b) {
+function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let r = 0;
-  for (let i=0;i<a.length;i++) r |= a.charCodeAt(i)^b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
