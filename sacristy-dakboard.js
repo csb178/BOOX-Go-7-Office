@@ -2,7 +2,7 @@ const MSP_BASE = "https://api.ministryschedulerpro.com/2";
 
 const BASE_ROLE_ORDER = [
   "Celebrant",
-  "Driver", // ← Your requested addition
+  "Driver",
   "Deacon",
   "Homilist",
   "Confessor",
@@ -15,6 +15,8 @@ const BASE_ROLE_ORDER = [
   "Open",
   "Close",
 ];
+
+const CONTACT_FIELD_ID = "a019b80f129ce50000"; // Your custom field ID for Contact Number
 
 export default {
   async fetch(request, env) {
@@ -51,21 +53,15 @@ export default {
         env.MSP_API_KEY,
         "volunteers",
         null,
-        ["id", "firstName", "lastName", "title", "isGroup", "contactName"],
+        ["id", "firstName", "lastName", "title", "isGroup", "contactName", "customFieldValues"],
         5000
       );
 
-      const ministryNameById = new Map(
-        ministries.map(m => [String(m.id), String(m.name || "").trim()])
-      );
-
-      const volunteerNameById = new Map(
-        volunteers.map(v => [String(v.id), formatVolunteerName(v)])
-      );
+      const ministryNameById = new Map(ministries.map(m => [String(m.id), String(m.name || "").trim()]));
+      const volunteerMap = new Map(volunteers.map(v => [String(v.id), v]));
 
       const baseRoles = BASE_ROLE_ORDER.map(label => ({ label }));
-      const events = buildEvents(masses, ministryNameById, volunteerNameById);
-
+      const events = buildEvents(masses, ministryNameById, volunteerMap);
       const allRoleLabels = collectAllRoleLabels(events);
       const roleList = buildRoleList(baseRoles, allRoleLabels);
 
@@ -97,21 +93,13 @@ export default {
   }
 };
 
-function buildEvents(masses, ministryNameById, volunteerNameById) {
+function buildEvents(masses, ministryNameById, volunteerMap) {
   const sorted = [...masses].sort((a, b) => a.dateTimeSeconds - b.dateTimeSeconds);
   const events = [];
 
   for (const m of sorted) {
-    const serviceName =
-      cleanText(m?.name) ||
-      cleanText(m?.serviceName) ||
-      cleanText(m?.service?.name);
-
-    const serviceDesc =
-      cleanText(m?.description) ||
-      cleanText(m?.serviceDescription) ||
-      cleanText(m?.service?.description);
-
+    const serviceName = cleanText(m?.name) || cleanText(m?.serviceName) || cleanText(m?.service?.name);
+    const serviceDesc = cleanText(m?.description) || cleanText(m?.serviceDescription) || cleanText(m?.service?.description);
     const serviceLabel = formatServiceLabel(serviceName, serviceDesc);
     const titleLine = formatTitleLine(m.dateTime, serviceLabel);
 
@@ -123,7 +111,10 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
       if (!baseLabel || !Array.isArray(slots)) continue;
 
       for (const s of slots) {
-        const name = volunteerNameById.get(String(s.volunteerId || ""));
+        const v = volunteerMap.get(String(s.volunteerId || ""));
+        if (!v) continue;
+
+        const name = formatVolunteerName(v, baseLabel);
         if (!name) continue;
 
         if (!assignedByBaseRole.has(baseLabel)) {
@@ -143,6 +134,22 @@ function buildEvents(masses, ministryNameById, volunteerNameById) {
   return events;
 }
 
+function formatVolunteerName(v, roleLabel) {
+  let name;
+  if (v?.isGroup && v?.contactName) {
+    name = v.contactName.trim();
+  } else {
+    name = [v?.title, v?.firstName, v?.lastName].filter(Boolean).join(" ").trim();
+  }
+
+  if (roleLabel === "Driver" && v?.customFieldValues?.[CONTACT_FIELD_ID]) {
+    const raw = String(v.customFieldValues[CONTACT_FIELD_ID]).trim();
+    if (raw) return `${name} (${raw})`;
+  }
+
+  return name;
+}
+
 function collectAllRoleLabels(events) {
   const set = new Set();
   for (const ev of events) {
@@ -153,10 +160,7 @@ function collectAllRoleLabels(events) {
 
 function buildRoleList(baseRoles, allRoleLabels) {
   const baseSet = new Set(baseRoles.map(r => r.label));
-  const extras = [...allRoleLabels]
-    .filter(lbl => !baseSet.has(lbl))
-    .sort((a, b) => a.localeCompare(b))
-    .map(label => ({ label }));
+  const extras = [...allRoleLabels].filter(lbl => !baseSet.has(lbl)).sort().map(label => ({ label }));
   return [...baseRoles, ...extras];
 }
 
@@ -169,7 +173,6 @@ function renderWebsiteHtml(events, baseRoles) {
 html, body { margin: 0; padding: 0; background: transparent; }
 .wrap { font-family: Arial, Helvetica, sans-serif; color: #fff; padding: 18px 22px; }
 .event { margin-bottom: 44px; }
-
 .title {
   display: inline-block;
   font-size: 32px;
@@ -178,7 +181,6 @@ html, body { margin: 0; padding: 0; background: transparent; }
   padding-bottom: 6px;
   border-bottom: 2px solid rgba(255,255,255,0.35);
 }
-
 .line {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -187,10 +189,8 @@ html, body { margin: 0; padding: 0; background: transparent; }
   line-height: 1.35;
   margin: 4px 0;
 }
-
 .role { font-weight: 700; white-space: nowrap; }
 .names { white-space: pre-line; }
-
 .hlwrap {
   grid-column: 1 / -1;
   display: inline-grid;
@@ -237,11 +237,23 @@ function renderInnerHtml(events, baseRoles) {
   return out;
 }
 
-// -------------------------
-// Helpers
-// -------------------------
 function cleanText(s) {
   return (s ?? "").toString().replace(/\s+/g, " ").trim();
+}
+
+function normalizeRoleLabel(label) {
+  if (!label) return null;
+  const l = label.toLowerCase();
+
+  if (l === "emhc" || l.includes("extraordinary minister") || l.includes("eucharistic minister")) return "EMHC";
+  if (l.includes("altar server") || l.startsWith("server")) return "Server";
+  if (l.startsWith("sacristan")) return "Sacristan";
+  if (l.startsWith("confessor")) return "Confessor";
+  if (l.startsWith("open/close") || l.startsWith("open / close") || l.startsWith("open and close")) return "Open/Close";
+  if (l === "open" || l.startsWith("open ")) return "Open";
+  if (l === "close" || l.startsWith("close ")) return "Close";
+
+  return label.trim();
 }
 
 function formatServiceLabel(name, desc) {
@@ -249,37 +261,6 @@ function formatServiceLabel(name, desc) {
   desc = cleanText(desc);
   if (name) return desc ? `${name} (${desc})` : name;
   return desc || "";
-}
-
-function normalizeRoleLabel(label) {
-  if (!label) return null;
-  const l = label.toLowerCase();
-
-  if (
-    l === "emhc" ||
-    l.includes("extraordinary minister") ||
-    l.includes("eucharistic minister")
-  ) return "EMHC";
-
-  if (l.includes("altar server") || l.startsWith("server")) return "Server";
-  if (l.startsWith("sacristan")) return "Sacristan";
-  if (l.startsWith("confessor")) return "Confessor";
-
-  if (
-    l.startsWith("open/close") ||
-    l.startsWith("open / close") ||
-    l.startsWith("open and close")
-  ) return "Open/Close";
-
-  if (l === "open" || l.startsWith("open ")) return "Open";
-  if (l === "close" || l.startsWith("close ")) return "Close";
-
-  return label.trim();
-}
-
-function formatVolunteerName(v) {
-  if (v?.isGroup && v?.contactName) return v.contactName.trim();
-  return [v?.title, v?.firstName, v?.lastName].filter(Boolean).join(" ").trim();
 }
 
 function formatTitleLine(dt, desc) {
@@ -293,8 +274,8 @@ function formatTitleLine(dt, desc) {
   const wd = weekdays[new Date(Date.UTC(Y, M - 1, D)).getUTCDay()];
   const ampm = H >= 12 ? "PM" : "AM";
   const h12 = H % 12 || 12;
-
   const left = `${wd}, ${D} ${months[M - 1]}. ${h12}:${String(Min).padStart(2, "0")} ${ampm}`;
+
   return desc ? `${left} — ${desc}` : left;
 }
 
