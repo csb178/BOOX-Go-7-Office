@@ -16,7 +16,7 @@ const BASE_ROLE_ORDER = [
   "Close",
 ];
 
-const CONTACT_FIELD_ID = "a019b80f129ce50000"; // Your custom field ID for Contact Number
+const CONTACT_FIELD_ID = "a019b80f129ce50000";
 
 export default {
   async fetch(request, env) {
@@ -41,14 +41,7 @@ export default {
         500
       );
 
-      const ministries = await safeMspList(
-        env.MSP_API_KEY,
-        "ministries",
-        null,
-        ["id", "name"],
-        2000
-      );
-
+      const ministries = await safeMspList(env.MSP_API_KEY, "ministries", null, ["id", "name"], 2000);
       const volunteers = await safeMspList(
         env.MSP_API_KEY,
         "volunteers",
@@ -67,10 +60,7 @@ export default {
 
       if (view) {
         return new Response(renderWebsiteHtml(events, roleList), {
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "cache-control": "no-store"
-          }
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
         });
       }
 
@@ -81,10 +71,7 @@ export default {
           scheduleHtml: renderInnerHtml(events, roleList),
         }),
         {
-          headers: {
-            "content-type": "application/json; charset=utf-8",
-            "cache-control": "no-store"
-          }
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
         }
       );
     } catch (err) {
@@ -93,6 +80,7 @@ export default {
   }
 };
 
+// --- Data Builders ---
 function buildEvents(masses, ministryNameById, volunteerMap) {
   const sorted = [...masses].sort((a, b) => a.dateTimeSeconds - b.dateTimeSeconds);
   const events = [];
@@ -134,6 +122,116 @@ function buildEvents(masses, ministryNameById, volunteerMap) {
   return events;
 }
 
+// --- Formatting & Layout ---
+function renderWebsiteHtml(events, baseRoles) {
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+html, body { margin: 0; padding: 0; background: transparent; }
+.wrap { font-family: Arial, Helvetica, sans-serif; color: #fff; padding: 18px 22px; }
+.event { margin-bottom: 44px; }
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid rgba(255,255,255,0.35);
+}
+.line {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 12px;
+  font-size: 26px;
+  line-height: 1.35;
+  margin: 4px 0;
+}
+.role { font-weight: 700; white-space: nowrap; }
+.names { white-space: pre-line; }
+
+/* Highlight that DOES NOT consume the full line width */
+.hlwrap {
+  background: #fff3b0;
+  color: #000;
+  border-radius: 8px;
+  padding: 2px 10px;
+  display: inline;
+}
+
+/*
+  Homilist highlight spans both grid columns, but stays LEFT aligned
+  with the other roles (padding is visually "outside" the left edge).
+*/
+.hlgrid {
+  grid-column: 1 / 3;      /* span both columns */
+  justify-self: start;     /* do NOT stretch across the row */
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;               /* matches column-gap */
+  flex-wrap: wrap;         /* allow wrapping if needed */
+  margin-left: -10px;      /* cancel left padding so text aligns */
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+${renderInnerHtml(events, baseRoles)}
+</div>
+</body>
+</html>`;
+}
+
+function renderInnerHtml(events, baseRoles) {
+  let out = "";
+
+  for (const ev of events) {
+    out += `<div class="event">`;
+    out += `<div class="title">${escapeHtml(ev.titleLine)}</div>`;
+
+    for (const r of baseRoles) {
+      const names = ev.assignedByBaseRole.get(r.label);
+      if (!names || !names.length) continue;
+
+      const namesHtml = names.map(n => escapeHtml(n)).join("<br>");
+      const isHomilist = r.label === "Homilist";
+
+      out += `<div class="line">`;
+      if (isHomilist) {
+        // Keep highlight tight to content AND keep the text left-justified with other roles
+        out += `<span class="hlwrap hlgrid"><span class="role">${escapeHtml(r.label)}:</span><span class="names">${namesHtml}</span></span>`;
+      } else {
+        out += `<span class="role">${escapeHtml(r.label)}:</span><span class="names">${namesHtml}</span>`;
+      }
+      out += `</div>`;
+    }
+
+    out += `</div>`;
+  }
+
+  return out;
+}
+
+// --- Utility functions ---
+function cleanText(s) {
+  return (s ?? "").toString().replace(/\s+/g, " ").trim();
+}
+
+function normalizeRoleLabel(label) {
+  if (!label) return null;
+  const l = label.toLowerCase();
+
+  if (l === "emhc" || l.includes("extraordinary minister") || l.includes("eucharistic minister")) return "EMHC";
+  if (l.includes("altar server") || l.startsWith("server")) return "Server";
+  if (l.startsWith("sacristan")) return "Sacristan";
+  if (l.startsWith("confessor")) return "Confessor";
+  if (l.startsWith("open/close") || l.startsWith("open / close") || l.startsWith("open and close")) return "Open/Close";
+  if (l === "open" || l.startsWith("open ")) return "Open";
+  if (l === "close" || l.startsWith("close ")) return "Close";
+
+  return label.trim();
+}
+
 function formatVolunteerName(v, roleLabel) {
   let name;
   if (v?.isGroup && v?.contactName) {
@@ -162,98 +260,6 @@ function buildRoleList(baseRoles, allRoleLabels) {
   const baseSet = new Set(baseRoles.map(r => r.label));
   const extras = [...allRoleLabels].filter(lbl => !baseSet.has(lbl)).sort().map(label => ({ label }));
   return [...baseRoles, ...extras];
-}
-
-function renderWebsiteHtml(events, baseRoles) {
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-html, body { margin: 0; padding: 0; background: transparent; }
-.wrap { font-family: Arial, Helvetica, sans-serif; color: #fff; padding: 18px 22px; }
-.event { margin-bottom: 44px; }
-.title {
-  display: inline-block;
-  font-size: 32px;
-  font-weight: 700;
-  margin-bottom: 10px;
-  padding-bottom: 6px;
-  border-bottom: 2px solid rgba(255,255,255,0.35);
-}
-.line {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  column-gap: 12px;
-  font-size: 26px;
-  line-height: 1.35;
-  margin: 4px 0;
-}
-.role { font-weight: 700; white-space: nowrap; }
-.names { white-space: pre-line; }
-.hlwrap {
-  grid-column: 1 / -1;
-  display: inline-grid;
-  grid-template-columns: max-content 1fr;
-  column-gap: 12px;
-  background: #fff3b0;
-  color: #000;
-  border-radius: 8px;
-  padding: 2px 10px;
-  margin-left: -10px;
-}
-</style>
-</head>
-<body>
-<div class="wrap">
-${renderInnerHtml(events, baseRoles)}
-</div>
-</body>
-</html>`;
-}
-
-function renderInnerHtml(events, baseRoles) {
-  let out = "";
-
-  for (const ev of events) {
-    out += `<div class="event">`;
-    out += `<div class="title">${escapeHtml(ev.titleLine)}</div>`;
-
-    for (const r of baseRoles) {
-      const names = ev.assignedByBaseRole.get(r.label);
-      if (!names || !names.length) continue;
-
-      const namesHtml = names.map(n => escapeHtml(n)).join("<br>");
-      const isHomilist = r.label === "Homilist";
-
-      out += isHomilist
-        ? `<div class="line"><span class="hlwrap"><span class="role">${r.label}:</span><span class="names">${namesHtml}</span></span></div>`
-        : `<div class="line"><span class="role">${r.label}:</span><span class="names">${namesHtml}</span></div>`;
-    }
-
-    out += `</div>`;
-  }
-
-  return out;
-}
-
-function cleanText(s) {
-  return (s ?? "").toString().replace(/\s+/g, " ").trim();
-}
-
-function normalizeRoleLabel(label) {
-  if (!label) return null;
-  const l = label.toLowerCase();
-
-  if (l === "emhc" || l.includes("extraordinary minister") || l.includes("eucharistic minister")) return "EMHC";
-  if (l.includes("altar server") || l.startsWith("server")) return "Server";
-  if (l.startsWith("sacristan")) return "Sacristan";
-  if (l.startsWith("confessor")) return "Confessor";
-  if (l.startsWith("open/close") || l.startsWith("open / close") || l.startsWith("open and close")) return "Open/Close";
-  if (l === "open" || l.startsWith("open ")) return "Open";
-  if (l === "close" || l.startsWith("close ")) return "Close";
-
-  return label.trim();
 }
 
 function formatServiceLabel(name, desc) {
