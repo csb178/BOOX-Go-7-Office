@@ -3,7 +3,7 @@
 
 This project provides a secure, read-only **sacristy display** for parish ministry assignments by retrieving data from **Ministry Scheduler Pro (MSP API v2)** and rendering it for display in **DAKboard**.
 
-This repository represents the **Golden Master – Homilist + Driver Enabled** baseline and is treated as the authoritative source for all deployed versions.
+This repository represents the **Golden Master – Homilist Enabled (Final)** baseline and is treated as the authoritative source for all deployed versions.
 
 ---
 
@@ -12,7 +12,6 @@ This repository represents the **Golden Master – Homilist + Driver Enabled** b
 - Pulls upcoming Masses from Ministry Scheduler Pro (API v2)
 - Displays assignments by role:
   - Celebrant  
-  - **Driver (under Celebrant)**  
   - Deacon  
   - **Homilist (highlighted)**  
   - Confessor  
@@ -21,13 +20,15 @@ This repository represents the **Golden Master – Homilist + Driver Enabled** b
   - Server(s)  
   - Sacristan  
   - Open / Close
-- **Driver phone number support** (via MSP custom field named `Contact Number`)
+- Dynamic role support for additional MSP ministries (auto-appended)
 - Output mode:
   - **Website Block (HTML)** for DAKboard (only)
 - Roles with no assignments are automatically suppressed
 - Names are normalized, deduplicated, and sorted
 - Multiple ministers for the same role are stacked vertically
 - Homilist row is visually highlighted and left-justified
+- Lector Weekday normalizes to Lector for display
+- Service labels use name + description when available, with safe fallbacks
 - No timezone math (uses MSP-provided date/time strings exactly)
 - Token-protected, read-only access
 - Designed for wall-mounted and tablet displays
@@ -102,19 +103,6 @@ Access to the Worker is protected by a shared token.
   `?token=sacristy-display-2025`
 - Requests without a valid token return **401 Unauthorized**.
 
-### Custom Fields
-
-To display the Driver's phone number:
-
-- In MSP, add a **Custom Field** called `Contact Number`
-- Make sure it's populated per volunteer
-- The Worker code looks for this exact field name
-- If present, Driver names will show:  
-  `Jane Doe (123-456-7890)`  
-  If absent, it just shows the name
-
----
-
 ## DAKboard Usage
 
 ### Website Block (Only Mode)
@@ -130,7 +118,7 @@ This is the single supported display mode.
 This repository maintains named, working baselines.  
 The current authoritative version is:
 
-**Golden Master – Homilist + Driver Enabled**
+**Golden Master – Homilist Enabled (Final)**
 
 Changes are made deliberately and only after confirming display correctness in DAKboard.
 
