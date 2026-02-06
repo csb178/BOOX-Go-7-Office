@@ -3,7 +3,7 @@
 
 This project provides a secure, read-only **sacristy display** for parish ministry assignments by retrieving data from **Ministry Scheduler Pro (MSP API v2)** and rendering it for display in **DAKboard**.
 
-This repository represents the **Golden Master – Homilist Enabled (Final)** baseline and is treated as the authoritative source for all deployed versions.
+This repository represents the **Golden Master** baseline and is treated as the authoritative source for all deployed versions.
 
 ---
 
