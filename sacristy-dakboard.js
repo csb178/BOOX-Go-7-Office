@@ -7,6 +7,7 @@ const BASE_ROLE_ORDER = [
   "Homilist",
   "Confessor",
   "Lector",
+  "Lector Weekday", // NEW — placed directly under Lector
   "EMHC",
   "Server",
   "Sacristan",
@@ -41,7 +42,14 @@ export default {
         500
       );
 
-      const ministries = await safeMspList(env.MSP_API_KEY, "ministries", null, ["id", "name"], 2000);
+      const ministries = await safeMspList(
+        env.MSP_API_KEY,
+        "ministries",
+        null,
+        ["id", "name"],
+        2000
+      );
+
       const volunteers = await safeMspList(
         env.MSP_API_KEY,
         "volunteers",
@@ -50,8 +58,13 @@ export default {
         5000
       );
 
-      const ministryNameById = new Map(ministries.map(m => [String(m.id), String(m.name || "").trim()]));
-      const volunteerMap = new Map(volunteers.map(v => [String(v.id), v]));
+      const ministryNameById = new Map(
+        ministries.map(m => [String(m.id), String(m.name || "").trim()])
+      );
+
+      const volunteerMap = new Map(
+        volunteers.map(v => [String(v.id), v])
+      );
 
       const baseRoles = BASE_ROLE_ORDER.map(label => ({ label }));
       const events = buildEvents(masses, ministryNameById, volunteerMap);
@@ -60,7 +73,10 @@ export default {
 
       if (view) {
         return new Response(renderWebsiteHtml(events, roleList), {
-          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store"
+          }
         });
       }
 
@@ -71,7 +87,10 @@ export default {
           scheduleHtml: renderInnerHtml(events, roleList),
         }),
         {
-          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store"
+          }
         }
       );
     } catch (err) {
@@ -80,14 +99,24 @@ export default {
   }
 };
 
-// --- Data Builders ---
+// -----------------------------------------------------------------------------
+// Data Builders
+// -----------------------------------------------------------------------------
 function buildEvents(masses, ministryNameById, volunteerMap) {
   const sorted = [...masses].sort((a, b) => a.dateTimeSeconds - b.dateTimeSeconds);
   const events = [];
 
   for (const m of sorted) {
-    const serviceName = cleanText(m?.name) || cleanText(m?.serviceName) || cleanText(m?.service?.name);
-    const serviceDesc = cleanText(m?.description) || cleanText(m?.serviceDescription) || cleanText(m?.service?.description);
+    const serviceName =
+      cleanText(m?.name) ||
+      cleanText(m?.serviceName) ||
+      cleanText(m?.service?.name);
+
+    const serviceDesc =
+      cleanText(m?.description) ||
+      cleanText(m?.serviceDescription) ||
+      cleanText(m?.service?.description);
+
     const serviceLabel = formatServiceLabel(serviceName, serviceDesc);
     const titleLine = formatTitleLine(m.dateTime, serviceLabel);
 
@@ -122,7 +151,9 @@ function buildEvents(masses, ministryNameById, volunteerMap) {
   return events;
 }
 
-// --- Formatting & Layout ---
+// -----------------------------------------------------------------------------
+// Rendering
+// -----------------------------------------------------------------------------
 function renderWebsiteHtml(events, baseRoles) {
   return `<!doctype html>
 <html>
@@ -150,7 +181,6 @@ html, body { margin: 0; padding: 0; background: transparent; }
 .role { font-weight: 700; white-space: nowrap; }
 .names { white-space: pre-line; }
 
-/* Highlight that DOES NOT consume the full line width */
 .hlwrap {
   background: #fff3b0;
   color: #000;
@@ -158,19 +188,14 @@ html, body { margin: 0; padding: 0; background: transparent; }
   padding: 2px 10px;
   display: inline;
 }
-
-/*
-  Homilist highlight spans both grid columns, but stays LEFT aligned
-  with the other roles (padding is visually "outside" the left edge).
-*/
 .hlgrid {
-  grid-column: 1 / 3;      /* span both columns */
-  justify-self: start;     /* do NOT stretch across the row */
+  grid-column: 1 / 3;
+  justify-self: start;
   display: inline-flex;
   align-items: baseline;
-  gap: 12px;               /* matches column-gap */
-  flex-wrap: wrap;         /* allow wrapping if needed */
-  margin-left: -10px;      /* cancel left padding so text aligns */
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-left: -10px;
 }
 </style>
 </head>
@@ -196,12 +221,15 @@ function renderInnerHtml(events, baseRoles) {
       const namesHtml = names.map(n => escapeHtml(n)).join("<br>");
       const isHomilist = r.label === "Homilist";
 
+      // DISPLAY OVERRIDE ONLY
+      const displayRoleLabel =
+        (r.label === "Lector Weekday") ? "Lector" : r.label;
+
       out += `<div class="line">`;
       if (isHomilist) {
-        // Keep highlight tight to content AND keep the text left-justified with other roles
-        out += `<span class="hlwrap hlgrid"><span class="role">${escapeHtml(r.label)}:</span><span class="names">${namesHtml}</span></span>`;
+        out += `<span class="hlwrap hlgrid"><span class="role">${escapeHtml(displayRoleLabel)}:</span><span class="names">${namesHtml}</span></span>`;
       } else {
-        out += `<span class="role">${escapeHtml(r.label)}:</span><span class="names">${namesHtml}</span>`;
+        out += `<span class="role">${escapeHtml(displayRoleLabel)}:</span><span class="names">${namesHtml}</span>`;
       }
       out += `</div>`;
     }
@@ -212,7 +240,9 @@ function renderInnerHtml(events, baseRoles) {
   return out;
 }
 
-// --- Utility functions ---
+// -----------------------------------------------------------------------------
+// Utilities
+// -----------------------------------------------------------------------------
 function cleanText(s) {
   return (s ?? "").toString().replace(/\s+/g, " ").trim();
 }
@@ -228,6 +258,9 @@ function normalizeRoleLabel(label) {
   if (l.startsWith("open/close") || l.startsWith("open / close") || l.startsWith("open and close")) return "Open/Close";
   if (l === "open" || l.startsWith("open ")) return "Open";
   if (l === "close" || l.startsWith("close ")) return "Close";
+
+  // NEW: explicit weekday lector handling
+  if (l === "lector weekday" || l.startsWith("lector weekday")) return "Lector Weekday";
 
   return label.trim();
 }
@@ -258,7 +291,10 @@ function collectAllRoleLabels(events) {
 
 function buildRoleList(baseRoles, allRoleLabels) {
   const baseSet = new Set(baseRoles.map(r => r.label));
-  const extras = [...allRoleLabels].filter(lbl => !baseSet.has(lbl)).sort().map(label => ({ label }));
+  const extras = [...allRoleLabels]
+    .filter(lbl => !baseSet.has(lbl))
+    .sort()
+    .map(label => ({ label }));
   return [...baseRoles, ...extras];
 }
 
@@ -296,7 +332,12 @@ function escapeHtml(s) {
 
 function buildMassesWhere(days) {
   const now = Math.floor(Date.now() / 1000);
-  return { dateTimeSeconds: { comparator: "isBetween", value: [now, now + days * 86400] } };
+  return {
+    dateTimeSeconds: {
+      comparator: "isBetween",
+      value: [now, now + days * 86400]
+    }
+  };
 }
 
 async function mspList(apiKey, collection, whereObj, fieldsArr, limit) {
@@ -313,21 +354,29 @@ async function mspList(apiKey, collection, whereObj, fieldsArr, limit) {
 }
 
 async function safeMspList(...args) {
-  try { return await mspList(...args); } catch { return []; }
+  try { return await mspList(...args); }
+  catch { return []; }
 }
 
 function textErr(status, msg) {
-  return new Response(msg, { status, headers: { "content-type": "text/plain" } });
+  return new Response(msg, {
+    status,
+    headers: { "content-type": "text/plain" }
+  });
 }
 
 function clampInt(v, f, min, max) {
   const n = parseInt(v, 10);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : f;
+  return Number.isFinite(n)
+    ? Math.min(max, Math.max(min, n))
+    : f;
 }
 
 function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
   return r === 0;
 }
