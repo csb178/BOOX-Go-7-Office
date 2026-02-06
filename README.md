@@ -27,7 +27,6 @@ This repository represents the **Golden Master – Homilist Enabled (Final)** ba
 - Names are normalized, deduplicated, and sorted
 - Multiple ministers for the same role are stacked vertically
 - Homilist row is visually highlighted and left-justified
-- Lector Weekday normalizes to Lector for display
 - Service labels use name + description when available, with safe fallbacks
 - No timezone math (uses MSP-provided date/time strings exactly)
 - Token-protected, read-only access
