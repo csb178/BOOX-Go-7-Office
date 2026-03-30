@@ -45,7 +45,7 @@ This repository represents the **Golden Master** baseline and is treated as the 
 
 This project intentionally uses a **simple, transparent architecture**:
 
-- **Source of Truth:** GitHub repository  
+- **Source of Truth:** GitHub repository [`csb178/sacristy-dakboard`](https://github.com/csb178/sacristy-dakboard)  
 - **Runtime Environment:** Cloudflare Workers  
 - **Display Layer:** DAKboard Website Block  
 
