@@ -183,6 +183,9 @@ function renderBooxHtml(events, baseRoles, days) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
+<!-- Webpage auto refresh every 2 minutes -->
+<meta http-equiv="refresh" content="120">
+
 <title>Parish Schedule</title>
 <style>
 html,

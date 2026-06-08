@@ -61,9 +61,9 @@ All responses are sent with aggressive no-cache headers (`no-store`, `no-cache`,
 
 The BOOX page is rendered fresh from MSP on each request and is tuned for e-ink panels:
 
+- Auto-reloads the full page every **2 minutes** via a `<meta http-equiv="refresh" content="120">` tag, so the schedule and "Updated" time stay current
 - Performs a forced e-ink "repaint" (opacity nudge + 1px scroll) to clear ghosting
 - Repaints on page load, on window focus, and when the tab becomes visible again
-- The page does **not** poll or live-swap content; updated data is pulled by reloading the page (e.g. on a device/browser refresh schedule)
 - The default JSON response (`scheduleHtml`) mirrors the BOOX inner markup and is available for any external consumer that wants the schedule programmatically
 
 ---
